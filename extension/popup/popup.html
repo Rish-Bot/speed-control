@@ -1,0 +1,32 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="popup.css"></head>
+<body>
+<main id="home">
+  <h1><img src="../icons/48.png" width="28" height="28" alt="">Speed Control</h1>
+  <div class="row">
+    <button id="down" class="step" aria-label="Slower">−</button>
+    <div id="dial"><output id="value"></output></div>
+    <button id="up" class="step" aria-label="Faster">+</button>
+  </div>
+  <p id="length" class="mute center"></p>
+  <div class="actions"><button id="pip" disabled>⧉ Picture in picture</button><button id="open">▥ Time saved</button></div>
+  <input id="slider" type="range" min="0" max="1000" aria-label="Playback speed">
+  <div id="presets"></div>
+  <div class="card">
+    <div><div>Remember for this site</div><div id="site" class="mute small"></div></div>
+    <button id="remember" role="switch" aria-label="Remember speed for this site"><span></span></button>
+  </div>
+  <div id="theme" role="group" aria-label="Theme"><button data-theme="light">☀︎ Light</button><button data-theme="dark">☾ Dark</button></div>
+  <p class="mute small center">S slower · D faster · R reset · T theme · P float</p>
+</main>
+<main id="stats" hidden>
+  <div class="title"><button id="back" class="square" aria-label="Back">‹</button><h2>Time saved</h2></div>
+  <p id="line" class="center"></p>
+  <div class="totals"><div>Today<strong id="today"></strong></div><div>This week<strong id="week"></strong></div></div>
+  <p class="mute small">Minutes saved per day</p>
+  <div id="bars"></div>
+  <p class="mute small">This week by site</p>
+  <div id="sites" tabindex="0" role="region" aria-label="Time saved by site"></div>
+</main>
+<script src="../shared/shared.js"></script><script src="../shared/pip.js"></script><script src="lines.js"></script><script src="popup.js"></script>
+</body></html>

@@ -1,0 +1,57 @@
+let speed = 1, host = '', remembered = false, toast, timer, labelled = '';
+const alive = () => !!chrome.runtime?.id;
+
+function push() {
+  const root = document.documentElement;
+  if (!root) return;
+  root.dataset.pscSpeed = speed;
+  document.dispatchEvent(new Event('psc-speed'));
+}
+
+async function load() {
+  if (!alive()) return;
+  const d = await chrome.storage.local.get(DEFAULTS);
+  speed = speedFor(host, d);
+  remembered = host in d.sites;
+  push();
+}
+chrome.runtime.sendMessage({ type: 'host' }).then(h => { host = h || ''; load(); }).catch(() => {});
+chrome.storage.onChanged.addListener(c => { if (c.speed || c.sites) load(); });
+
+function label(text) {
+  if (!toast) {
+    toast = document.createElement('div');
+    toast.style.cssText = 'position:fixed;top:16px;left:16px;z-index:2147483647;padding:8px 14px;border-radius:8px;background:#111c2b;color:#ffc247;font:600 16px system-ui;pointer-events:none';
+  }
+  (document.fullscreenElement || document.documentElement).appendChild(toast);
+  toast.textContent = text;
+  clearTimeout(timer);
+  timer = setTimeout(() => toast.remove(), 1400);
+}
+
+document.addEventListener('psc-playing', () => {
+  const key = location.href + speed;
+  if (speed !== 1 && key !== labelled) label(speed + '×' + (remembered ? ' · saved for ' + host : ''));
+  labelled = key;
+});
+document.addEventListener('psc-locked', () => label('This player controls its own speed'));
+document.addEventListener('psc-user', () => {
+  speed = clampSpeed(Number(document.documentElement.dataset.pscSpeed));
+  if (alive()) saveSpeed(host, speed);
+});
+document.addEventListener('psc-saved', e => {
+  if (alive()) chrome.runtime.sendMessage({ type: 'saved', seconds: Number(e.detail) || 0 }).catch(() => {});
+});
+
+window.addEventListener('keydown', e => {
+  if (e.ctrlKey || e.metaKey || e.altKey || !alive()) return;
+  const el = e.composedPath()[0];
+  if (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) return;
+  if (!['KeyS', 'KeyD', 'KeyR'].includes(e.code) || !document.querySelector('video, audio, iframe')) return;
+  // Stop the site acting on the same key when the video is in this frame.
+  if (document.querySelector('video, audio')) { e.preventDefault(); e.stopImmediatePropagation(); }
+  speed = e.code === 'KeyR' ? 1 : stepSpeed(speed, e.code === 'KeyD' ? 1 : -1);
+  push();
+  label(speed + '×');
+  saveSpeed(host, speed);
+}, true);
