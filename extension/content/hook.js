@@ -60,7 +60,7 @@
     if (!(m instanceof HTMLMediaElement)) return;
     if (!seen.has(m)) {
       seen.add(m);
-      m.addEventListener('loadstart', () => { release(m); apply(m); });
+      m.addEventListener('loadstart', () => { growth.delete(m); release(m); apply(m); });
       m.addEventListener('loadedmetadata', () => apply(m));
       m.addEventListener('playing', () => { apply(m); emit('psc-playing'); });
       m.addEventListener('ratechange', () => changed(m));
@@ -79,6 +79,17 @@
   for (const t of ['loadstart', 'loadedmetadata', 'play', 'playing']) document.addEventListener(t, e => track(e.target), true);
   document.addEventListener('psc-speed', () => { walk(document); seen.forEach(m => { release(m); apply(m); }); });
 
+  // Live streams can't be watched ahead of time. Their length is infinite or keeps growing.
+  const growth = new WeakMap();
+  const isLive = m => {
+    const g = growth.get(m) || { length: m.duration, times: 0 };
+    if (m.duration > g.length) g.times++;
+    g.length = m.duration;
+    growth.set(m, g);
+    return m.duration === Infinity || g.times >= 3;
+  };
+  const isBackground = m => (m.muted || !m.volume) && (m.loop || m.autoplay);
+
   // Time saved: each real second at rate r saves (r - 1) seconds. Clips under 30s are ignored.
   let last = performance.now(), saved = 0, ticks = 0;
   setInterval(() => {
@@ -87,7 +98,8 @@
     seen.forEach(apply);
     let rate = 1;
     seen.forEach(m => {
-      if (!m.paused && !m.ended && !m.seeking && m.readyState > 2 && !(m.duration < 30)) rate = Math.max(rate, m.playbackRate);
+      const live = isLive(m);
+      if (!m.paused && !m.ended && !m.seeking && m.readyState > 2 && m.duration >= 30 && !live && !isBackground(m)) rate = Math.max(rate, m.playbackRate);
     });
     saved += (rate - 1) * gap;
     if (++ticks % 5 === 0 && saved > 0) { emit('psc-saved', saved); saved = 0; }
