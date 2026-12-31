@@ -2,7 +2,7 @@
 <html><head><meta charset="utf-8"><link rel="stylesheet" href="popup.css"></head>
 <body>
 <main id="home">
-  <h1><img src="../icons/48.png" width="28" height="28" alt="">Speed Control</h1>
+  <div class="head"><h1><img src="../icons/48.png" width="28" height="28" alt="">Speed Control</h1><button id="open-settings" class="square" aria-label="Settings">⚙︎</button></div>
   <div class="row">
     <button id="down" class="step" aria-label="Slower">−</button>
     <div id="dial"><output id="value"></output></div>
@@ -14,19 +14,33 @@
   <div id="presets"></div>
   <div class="card">
     <div><div>Remember for this site</div><div id="site" class="mute small"></div></div>
-    <button id="remember" role="switch" aria-label="Remember speed for this site"><span></span></button>
+    <button id="remember" class="switch" role="switch" aria-label="Remember speed for this site"><span></span></button>
   </div>
   <div id="theme" role="group" aria-label="Theme"><button data-theme="light">☀︎ Light</button><button data-theme="dark">☾ Dark</button></div>
-  <p class="mute small center">S slower · D faster · R reset · T theme · P float</p>
+  <p id="hint" class="mute small center"></p>
 </main>
 <main id="stats" hidden>
-  <div class="title"><button id="back" class="square" aria-label="Back">‹</button><h2>Time saved</h2></div>
+  <div class="title"><button class="square back" aria-label="Back">‹</button><h2>Time saved</h2></div>
   <p id="line" class="center"></p>
   <div class="totals"><div>Today<strong id="today"></strong></div><div>This week<strong id="week"></strong></div></div>
+  <div class="card"><div>All time: <span id="total"></span></div><button id="clear" class="pill">Clear</button></div>
   <p class="mute small">Minutes saved per day</p>
   <div id="bars"></div>
   <p class="mute small">This week by site</p>
   <div id="sites" tabindex="0" role="region" aria-label="Time saved by site"></div>
+</main>
+<main id="settings" hidden>
+  <div class="title"><button class="square back" aria-label="Back">‹</button><h2>Settings</h2></div>
+  <div class="card">
+    <div><div>Shortcut keys on this site</div><div id="keys-site" class="mute small"></div></div>
+    <button id="keys-on" class="switch" role="switch" aria-label="Use shortcut keys on this site"><span></span></button>
+  </div>
+  <div id="keys"></div>
+  <div class="bar"><h3>Presets</h3><button id="reset-presets" class="pill">Reset</button></div>
+  <div id="preset-inputs"></div>
+  <p id="note" class="small" role="status"></p>
+  <h3>Remembered sites</h3>
+  <div id="remembered" tabindex="0" role="region" aria-label="Remembered sites"></div>
 </main>
 <script src="../shared/shared.js"></script><script src="../shared/pip.js"></script><script src="lines.js"></script><script src="popup.js"></script>
 </body></html>

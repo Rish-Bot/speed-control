@@ -1,4 +1,4 @@
-let speed = 1, host = '', remembered = false, toast, timer, labelled = '';
+let speed = 1, host = '', remembered = false, keys = DEFAULTS.keys, keysOn = false, toast, timer, labelled = '';
 const alive = () => !!chrome.runtime?.id;
 
 function push() {
@@ -13,10 +13,12 @@ async function load() {
   const d = await chrome.storage.local.get(DEFAULTS);
   speed = speedFor(host, d);
   remembered = host in d.sites;
+  keys = d.keys;
+  keysOn = !d.keysOff[host];
   push();
 }
 chrome.runtime.sendMessage({ type: 'host' }).then(h => { host = h || ''; load(); }).catch(() => {});
-chrome.storage.onChanged.addListener(c => { if (c.speed || c.sites) load(); });
+chrome.storage.onChanged.addListener(c => { if (c.speed || c.sites || c.keys || c.keysOff) load(); });
 
 function label(text) {
   if (!toast) {
@@ -44,13 +46,14 @@ document.addEventListener('psc-saved', e => {
 });
 
 window.addEventListener('keydown', e => {
-  if (e.ctrlKey || e.metaKey || e.altKey || !alive()) return;
+  if (!keysOn || e.ctrlKey || e.metaKey || e.altKey || !alive()) return;
   const el = e.composedPath()[0];
   if (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) return;
-  if (!['KeyS', 'KeyD', 'KeyR'].includes(e.code) || !document.querySelector('video, audio, iframe')) return;
+  const action = actionFor(e.code, keys);
+  if (!action || !document.querySelector('video, audio, iframe')) return;
   // Stop the site acting on the same key when the video is in this frame.
   if (document.querySelector('video, audio')) { e.preventDefault(); e.stopImmediatePropagation(); }
-  speed = e.code === 'KeyR' ? 1 : stepSpeed(speed, e.code === 'KeyD' ? 1 : -1);
+  speed = speedAfter(action, speed);
   push();
   label(speed + '×');
   saveSpeed(host, speed);

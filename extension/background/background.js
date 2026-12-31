@@ -18,13 +18,18 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   if (msg.type === 'host') reply(host);
   if (msg.type === 'saved' && host) {
     queue = queue.then(async () => {
-      const { stats = {} } = await chrome.storage.local.get('stats');
+      const { stats = {}, total = sumStats(stats) } = await chrome.storage.local.get(['stats', 'total']);
       const key = dayKey(new Date());
       stats[key] ??= {};
       stats[key][host] = (stats[key][host] || 0) + msg.seconds;
       for (const old of Object.keys(stats).slice(0, -14)) delete stats[old];
-      await chrome.storage.local.set({ stats });
+      await chrome.storage.local.set({ stats, total: total + msg.seconds });
     }).catch(() => {});
+  }
+  if (msg.type === 'clear') {
+    queue = queue.then(() => chrome.storage.local.remove(['stats', 'total'])).catch(() => {});
+    queue.then(() => reply(true));
+    return true; // reply comes later
   }
 });
 
