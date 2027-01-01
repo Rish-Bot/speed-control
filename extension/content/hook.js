@@ -9,8 +9,9 @@
     for (const el of path.slice(0, 4)) {
       if (!(el instanceof Element)) continue;
       if (el.matches('input[type=range], [role=slider]')) {
-        const name = el.getAttribute('aria-label') + ' ' + el.getAttribute('aria-valuetext') + ' ' + el.className;
-        if (/speed|rate|\d\s*[x×]/i.test(name)) return 'any';
+        // Class names are often random, such as "r-1xcaj", so only look for whole words in them.
+        const label = (el.getAttribute('aria-label') || '') + ' ' + (el.getAttribute('aria-valuetext') || '');
+        if (/\b(speed|rate)\b|\d\s*[x×](?!\w)/i.test(label) || /(^|[\s_-])(speed|playback-?rate)([\s_-]|$)/i.test(el.getAttribute('class') || '')) return 'any';
       }
       const text = (el.innerText || el.getAttribute('aria-label') || '').trim();
       if (text.length > 12) continue;
@@ -30,9 +31,29 @@
   };
   for (const t of ['click', 'pointerup', 'keydown', 'input']) window.addEventListener(t, note, true);
   window.addEventListener('pointerdown', () => { pressedAt = Date.now(); }, true);
-  for (const t of ['pointerup', 'pointercancel', 'blur']) window.addEventListener(t, () => { pressedAt = 0; setTimeout(() => seen.forEach(apply), 100); }, true);
+  for (const t of ['pointerup', 'pointercancel', 'blur']) window.addEventListener(t, e => {
+    if (t === 'blur' && e.target !== window) return; // a button losing focus, not the window
+    pressedAt = 0; setTimeout(() => seen.forEach(apply), 100);
+  }, true);
   // Leave "hold for 2x" alone while the pointer is held down.
-  const holding = m => pressedAt && Date.now() - pressedAt > 300 && m.playbackRate === 2;
+  const pressed = () => pressedAt && Date.now() - pressedAt > 300;
+  const holding = m => pressed() && m.playbackRate === 2;
+  const chose = rate => intent && Date.now() - intent.at < 1000 && (intent.value === 'any' || Math.abs(intent.value - rate) < 0.001);
+  // Many players set 1× again on a click or a new episode. Ignore that before it happens,
+  // unless the viewer just used the site's speed control or is holding for 2×.
+  const proto = HTMLMediaElement.prototype;
+  const rateProp = Object.getOwnPropertyDescriptor(proto, 'playbackRate');
+  const defaultProp = Object.getOwnPropertyDescriptor(proto, 'defaultPlaybackRate');
+  const setRate = rateProp.set, setDefault = defaultProp.set;
+  const allowed = (m, rate) => !wanted() || rate === wanted() || m.duration === Infinity || chose(rate) || (pressed() && rate === 2);
+  Object.defineProperty(proto, 'playbackRate', { ...rateProp, set(rate) {
+    if (!(this instanceof HTMLMediaElement) || allowed(this, Number(rate))) return setRate.call(this, rate);
+    track(this);
+  } });
+  // A new episode starts at the default speed, so that has to be the chosen one too.
+  Object.defineProperty(proto, 'defaultPlaybackRate', { ...defaultProp, set(rate) {
+    if (!(this instanceof HTMLMediaElement) || allowed(this, Number(rate))) return setDefault.call(this, rate);
+  } });
   // At most 5 tries in 3 seconds, then leave the player alone until a new episode or a new choice.
   const tries = new WeakMap();
   const release = m => { tries.delete(m); delete m.dataset.pscLocked; };
@@ -46,12 +67,11 @@
       return;
     }
     tries.set(m, [...recent, now]);
-    try { m.playbackRate = v; } catch {}
+    try { setRate.call(m, v); setDefault.call(m, v); } catch {}
   };
   const changed = m => {
     const rate = m.playbackRate;
-    const chosen = intent && Date.now() - intent.at < 1000 && (intent.value === 'any' || Math.abs(intent.value - rate) < 0.001);
-    if (chosen && wanted() && rate !== wanted() && rate >= 0.1) {
+    if (chose(rate) && wanted() && rate !== wanted() && rate >= 0.1) {
       document.documentElement.dataset.pscSpeed = rate;
       emit('psc-user');
     } else apply(m);

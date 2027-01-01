@@ -107,6 +107,60 @@ const groups = {
     check('second click clears', await popup.until(`(async () => !((${stored('total')}) > 60))()`) && await popup.until(`${text('total')} === '0 min'`));
   },
 
+  // Streaming players that put their own speed back, like the ones used for series.
+  async players(b, check) {
+    const popup = await b.popup();
+    await popup.eval(seed({ speed: 2 }));
+    const open = async (name, code) => {
+      const page = await b.open(b.site(name), '', true);
+      await page.eval(`document.body.insertAdjacentHTML('beforeend', '<div id="player" style="width:300px;height:200px;background:#ccc"></div><div id="seek" role="slider" aria-valuetext="1:20 of 24:00" class="css-1dbjc4n r-1xcajam" style="width:300px;height:30px;background:#aaa"></div><button id="menu">1.5x</button>'); ${code}; a.play(); 0`);
+      await page.until('a.playbackRate === 2');
+      await sleep(3200); // past the start
+      return page;
+    };
+    const mouse = async (page, id, hold = 0) => {
+      await page.call('Page.bringToFront');
+      const [x, y] = await page.eval(`(() => { const r = document.getElementById('${id}').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+      const at = { x, y, button: 'left', clickCount: 1 };
+      await page.call('Input.dispatchMouseEvent', { type: 'mousePressed', ...at });
+      await sleep(hold);
+      const during = await page.eval('a.playbackRate');
+      await page.call('Input.dispatchMouseEvent', { type: 'mouseReleased', ...at });
+      return during;
+    };
+    const shared = () => popup.eval(`(async () => ${stored('speed')})()`);
+
+    const seek = await open('seek', 'seek.onclick = () => { a.playbackRate = 1; }');
+    await mouse(seek, 'seek'); await sleep(700);
+    check('clicking the seek bar keeps the speed', await seek.eval('a.playbackRate === 2') && await shared() === 2);
+    await popup.eval(seed({ speed: 2 }));
+
+    const clicks = await open('clicks', 'player.onclick = () => { a.playbackRate = 1; }');
+    for (let i = 0; i < 8; i++) { await mouse(clicks, 'player'); await sleep(50); }
+    await sleep(1500);
+    check('clicking the player many times keeps the speed', await clicks.eval('a.playbackRate === 2'));
+
+    const strict = await open('strict', `a.addEventListener('ratechange', () => { if (a.playbackRate !== 1) a.playbackRate = 1; })`);
+    await mouse(strict, 'player'); await sleep(1500);
+    check('a player that insists on 1× keeps the speed', await strict.eval('a.playbackRate === 2'));
+    for (let i = 1; i <= 3; i++) {
+      await strict.eval(`a.src = '/a.wav#' + ${i}; a.playbackRate = 1; a.play(); 0`);
+      await sleep(1500);
+      check(`episode ${i + 1} keeps the speed`, await strict.eval('!a.paused && a.playbackRate === 2'));
+    }
+    const fresh = await open('fresh', '');
+    await fresh.eval(`a.remove(); window.n = new Audio('/a.wav'); n.defaultPlaybackRate = 1; n.addEventListener('ratechange', () => { if (n.playbackRate !== 1) n.playbackRate = 1; }); n.play(); 0`);
+    await sleep(1500);
+    check('a new player for the next episode keeps the speed', await fresh.eval('!n.paused && n.playbackRate === 2'));
+
+    const menu = await open('menu', `menu.onclick = () => { a.playbackRate = 1.5; }; player.onpointerdown = () => { window.t = setTimeout(() => { a.playbackRate = 2; }, 500); }; player.onpointerup = () => { clearTimeout(t); a.playbackRate = 1; }`);
+    await mouse(menu, 'menu');
+    check('the site speed menu still works', await menu.until('a.playbackRate === 1.5') && await popup.until(`(async () => ${stored('speed')} === 1.5)()`));
+    await sleep(1200);
+    check('hold for 2× still works', await mouse(menu, 'player', 900) === 2);
+    check('letting go returns to your speed', await menu.until('a.playbackRate === 1.5'));
+  },
+
   async settings(b, check) {
     const page = await b.open(b.site('video'));
     const popup = await b.popup(b.site('video'));
